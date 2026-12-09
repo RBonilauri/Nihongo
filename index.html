@@ -6834,14 +6834,15 @@ tr.kalt > td:first-child { opacity: .85; }
     { id: 'k2kun', label: 'Kanji → lecture Kun', short: 'Kun' },
     { id: 'on2k', label: 'Lecture On → kanji', short: 'On → kanji' },
     { id: 'kun2k', label: 'Lecture Kun → kanji', short: 'Kun → kanji' },
-    { id: 'w2r', label: 'Mot → lecture', short: 'Mot' }
+    { id: 'w2r', label: 'Mot → lecture', short: 'Mot' },
+    { id: 'r2w', label: 'Lecture → mot', short: 'Lecture → mot' }
   ];
-  var WT = ['w2r'], WMAX = 8;
+  var WT = ['w2r', 'r2w'], WMAX = 8;
   var QPRESETS = [
-    { label: 'Tout', types: ['k2s', 's2k', 'k2on', 'k2kun', 'on2k', 'kun2k', 'w2r'] },
-    { label: 'Mots', types: ['w2r'] },
+    { label: 'Tout', types: ['k2s', 's2k', 'k2on', 'k2kun', 'on2k', 'kun2k', 'w2r', 'r2w'] },
+    { label: 'Mots', types: ['w2r', 'r2w'] },
     { label: 'Sans les mots', types: ['k2s', 's2k', 'k2on', 'k2kun', 'on2k', 'kun2k'] },
-    { label: 'Lectures', types: ['k2on', 'k2kun', 'on2k', 'kun2k', 'w2r'] },
+    { label: 'Lectures', types: ['k2on', 'k2kun', 'on2k', 'kun2k', 'w2r', 'r2w'] },
     { label: 'Sens', types: ['k2s', 's2k'] }
   ];
   var QN = [10, 25, 50, 100, 150, 200];
@@ -6866,6 +6867,9 @@ tr.kalt > td:first-child { opacity: .85; }
     cfg.types = cfg.types.filter(function (t) { return QT.some(function (z) { return z.id === t; }); });
     if (!cfg.types.length) cfg.types = QT.map(function (t) { return t.id; });
     if (!cfg.l2k2) { cfg.l2k2 = 1; var hadL = cfg.types.indexOf('l2k') >= 0 || (!cfg.l2k && cfg.types.indexOf('k2on') >= 0); cfg.types = cfg.types.filter(function (z) { return z !== 'l2k'; }); if (hadL) cfg.types.push('on2k', 'kun2k'); }   // « lecture → kanji » : deux types distincts (On / Kun), ajoutés une fois aux réglages existants
+    if (!cfg.r2w) { cfg.r2w = 1; if (cfg.types.indexOf('w2r') >= 0 && cfg.types.indexOf('r2w') < 0) cfg.types.push('r2w'); }   // « lecture → mot » : ajouté une fois aux réglages existants
+    var HOMO = {}; KD.forEach(function (x) { x.kw.forEach(function (w) { (HOMO[w[1]] = HOMO[w[1]] || {})[w[0]] = 1; }); });   // lecture → mots qui la portent
+    function isHomo(w) { return Object.keys(HOMO[w[1]] || {}).length > 1; }
     if (!Array.isArray(cfg.lv)) cfg.lv = (cfg.lv === 'ALL' || !cfg.lv) ? ['N5', 'N4', 'N3', 'N2', 'N1'] : [cfg.lv];
     cfg.lv = cfg.lv.filter(function (l) { return ['N5', 'N4', 'N3', 'N2', 'N1'].indexOf(l) >= 0; }); if (!cfg.lv.length) cfg.lv = ['N5'];
     var Q = null;
@@ -6923,7 +6927,7 @@ tr.kalt > td:first-child { opacity: .85; }
       var n = 0, kanji = 0, ts = onlyWrong ? missSet(cfg, ST.kq, function (k) { return !!byK[k]; }) : null;
       levelPool(lv).forEach(function (x) {
         if (onlyWrong && !missPass(cfg, ST.kq, x.k, ts)) return;
-        var c = types.filter(function (t) { return elig(x, t); }).length; if (c && types.indexOf('w2r') >= 0 && x.kw.length) c += Math.min(x.kw.length, WMAX) - 1; if (c) { n += c; kanji++; }
+        var c = types.filter(function (t) { return WT.indexOf(t) < 0 && elig(x, t); }).length; if (x.kw.length) c += types.filter(function (t) { return WT.indexOf(t) >= 0; }).length * Math.min(x.kw.length, WMAX); if (c) { n += c; kanji++; }
       });
       return { q: n, k: kanji };
     }
@@ -6933,7 +6937,7 @@ tr.kalt > td:first-child { opacity: .85; }
     function buildQuiz() {
       var ts = missSet(cfg, ST.kq, function (k) { return !!byK[k]; }), pool = levelPool(cfg.lv).filter(function (x) { return missPass(cfg, ST.kq, x.k, ts); });
       var order = shuffle(pool.slice()).sort(function (a, b) { return bucket(a.k) - bucket(b.k); });
-      var left = {}, wl = {}; order.forEach(function (x) { left[x.k] = shuffle(cfg.types.filter(function (t) { return elig(x, t); })); var nw = left[x.k].indexOf('w2r') >= 0 ? Math.min(x.kw.length, WMAX) : 0; for (var z = 1; z < nw; z++) left[x.k].push('w2r'); left[x.k] = shuffle(left[x.k]); wl[x.k] = shuffle(x.kw.slice()); });
+      var left = {}, wl = {}; order.forEach(function (x) { left[x.k] = cfg.types.filter(function (t) { return WT.indexOf(t) < 0 && elig(x, t); }); wl[x.k] = {}; WT.forEach(function (t) { if (cfg.types.indexOf(t) < 0 || !x.kw.length) return; wl[x.k][t] = shuffle(x.kw.slice()); for (var z = 0; z < Math.min(x.kw.length, WMAX); z++) left[x.k].push(t); }); left[x.k] = shuffle(left[x.k]); });
       var tot = 0; order.forEach(function (x) { tot += left[x.k].length; });
       var items = [], target = cfg.n === 0 ? tot : Math.min(cfg.n, tot), guard = 0;
       while (items.length < target && guard++ < 50) {
@@ -6942,7 +6946,7 @@ tr.kalt > td:first-child { opacity: .85; }
         if (!round.length) break;
         items = items.concat(shuffle(round));
       }
-      return items.map(function (q) { return { k: q.x.k, t: q.t, w: WT.indexOf(q.t) >= 0 ? wl[q.x.k].pop() : null }; });
+      return items.map(function (q) { return { k: q.x.k, t: q.t, w: WT.indexOf(q.t) >= 0 ? wl[q.x.k][q.t].pop() : null }; });
     }
 
     /* — options (distracteurs plausibles) — */
@@ -6968,6 +6972,19 @@ tr.kalt > td:first-child { opacity: .85; }
         var f = q.t === 'k2on' ? 'on' : 'kun', px = parts(x[f]);
         add(x[f], true);
         shapeOrder(x[f], pool.filter(function (c) { return c[f] && disjoint(px, parts(c[f])); }), function (c) { return c[f]; }, function (c) { return c.g === x.g ? -6 : 0; }).some(function (c) { add(c[f], false); return out.length >= 4; });
+      } else if (q.t === 'r2w') {
+        /* propositions : mots qui ressemblent (kanji en commun), jamais la même lecture que la réponse */
+        var rr = q.w[1], aw = q.w[0], chs = aw.split('').filter(function (c, i, a) { return a.indexOf(c) === i; }), cand = [], cs = {};
+        add(aw, true, rr);
+        var take = function (list, tier) { list.forEach(function (c) { c.kw.forEach(function (w) {
+          if (w[1] === rr || w[0] === aw || cs[w[0]]) return;
+          cs[w[0]] = 1; var sh = chs.filter(function (ch) { return w[0].indexOf(ch) >= 0; }).length;
+          cand.push({ w: w, t: tier, sh: sh, ln: Math.abs(w[0].length - aw.length), rl: Math.abs(w[1].length - rr.length) });
+        }); }); };
+        take(chs.map(function (ch) { return byK[ch]; }).filter(Boolean), 0);
+        if (cand.length < 3) take(levelPool(curLv()), 1);
+        if (cand.length < 3) take(KD, 2);
+        shuffle(cand).sort(function (a, b) { return (b.sh > 0) - (a.sh > 0) || (a.t - b.t) || (a.ln - b.ln) || (a.rl - b.rl); }).some(function (c) { add(c.w[0], false, c.w[1]); return out.length >= 4; });
       } else {
         var r = q.w[1], tail = (q.w[0].match(/[ぁ-ゟ゠-ヿ]+$/) || [''])[0], words = [], wseen = {}, wt = q.t;
         var fk = function (w) { return wt === 'w2r' ? w[1] : wt === 'w2s' ? w[2] : w[0]; };
@@ -7060,7 +7077,7 @@ tr.kalt > td:first-child { opacity: .85; }
       else if (q.t === 'k2on') { ask = 'Quelle est la lecture On de ce kanji ?'; big = bigKanji(x.k); }
       else if (q.t === 'k2kun') { ask = 'Quelle est la lecture Kun de ce kanji ?'; big = bigKanji(x.k); }
       else if (q.t === 'on2k' || q.t === 'kun2k') { ask = 'À quel kanji correspond cette lecture ' + (q.f === 'on' ? 'On' : 'Kun') + ' ?'; big = '<div class="q-big word">' + esc(x[q.f]) + '</div>'; }
-      else if (q.t === 'r2w') { ask = 'Quel est ce mot ?'; big = '<div class="q-big word">' + esc(q.w[1]) + '</div>'; }
+      else if (q.t === 'r2w') { ask = 'Quel est ce mot ?'; big = '<div class="q-big word">' + esc(q.w[1]) + '</div>' + (isHomo(q.w) ? '<p class="conj-note r2w-sens">Sens : ' + esc(q.w[2]) + '</p>' : ''); }
       else if (q.t === 's2w') { ask = 'Comment s’écrit ce mot ?'; big = '<div class="q-big sens">' + esc(q.w[2]) + '</div>'; if (opts.length > 1) hint = hintBtn(opts.map(function (o) { return o.k; }).join('\n')); }
       else { ask = q.t === 'w2s' ? 'Que signifie ce mot ?' : 'Comment se lit ce mot ?'; big = '<div class="q-big word">' + q.w[0].split('').map(function (ch) { return ch === x.k ? '<b>' + esc(ch) + '</b>' : esc(ch); }).join('') + '</div>'; if (q.t === 'w2r') hint = hintBtn(otherReadings(q.w, x.k) || (q.w[2] ? 'Sens : ' + q.w[2] : '')); }   // pas de découpage par kanji (jukujikun, mot à un kanji…) : l’ampoule donne le sens
       var gl = (opts.length < 2) ? '<p class="conj-note">Pas assez de choix pour ce kanji.</p>' : '';

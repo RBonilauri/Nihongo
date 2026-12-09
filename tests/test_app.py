@@ -1,6 +1,6 @@
 """Tests de non-régression de l'application (navigateur mobile simulé).
 Lancer :  python3 tests/test_app.py   (ou  make test)   — sort avec un code ≠ 0 en cas d'échec."""
-import os, re, sys
+import os, re, sys, json
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -428,6 +428,34 @@ with sync_playwright() as p:
           'lecture → kanji : question + 4 kanji %s' % (lk[:1],))
     check(all(len(r['own']) == 1 and len(r['full']) == 1 for r in lk), 'lecture → kanji : une seule bonne réponse (aucune autre proposition ne partage une lecture) %s' % [r for r in lk if len(r['own']) != 1][:2])
     check(any('On' in r['ask'] for r in lk) and any('Kun' in r['ask'] for r in lk), 'lecture → kanji : On et Kun tirés')
+    pg.evaluate("document.querySelector('.quiz:not([hidden]) .x').click()"); pg.wait_for_timeout(200)
+
+    print('Quiz kanji : lecture → mot')
+    pg.evaluate("[...document.querySelectorAll('button.quizcard')].find(b => /quiz kanji/i.test(b.innerText)).click()"); pg.wait_for_timeout(300)
+    pg.click('.quiz:not([hidden]) [data-lv="ALL"]'); pg.wait_for_timeout(200)
+    for _ in range(12):   # seul « Lecture → mot » reste coché (un chip par tour : l'écran se redessine)
+        pg.evaluate("(() => { const b = [...document.querySelectorAll('.quiz:not([hidden]) [data-t]')].find(b => (b.dataset.t === 'r2w') !== b.classList.contains('on')); if (b) b.click(); })()"); pg.wait_for_timeout(120)
+    has_r2w = pg.evaluate("!![...document.querySelectorAll('.quiz:not([hidden]) [data-t=\"r2w\"]')].find(b => /Lecture → mot/.test(b.innerText))")
+    check(has_r2w, 'quiz kanji : type « Lecture → mot » proposé séparément')
+    pg.evaluate("[...document.querySelectorAll('.quiz:not([hidden]) button')].find(b => /^Lancer/.test(b.innerText)).click()"); pg.wait_for_timeout(300)
+    rw = []
+    for _ in range(40):
+        r = pg.evaluate("""() => { const q = document.querySelector('.quiz:not([hidden]) .q-card'); if (!q) return null; const big = q.querySelector('.q-big'); if (!big) return null;
+            const o = [...document.querySelectorAll('.quiz:not([hidden]) .qopt')].map(b => b.textContent.trim());
+            const KD = JSON.parse(document.getElementById('kanji-data').textContent), rd = {}, who = {};
+            KD.forEach(x => x.kw.forEach(w => { rd[w[0]] = w[1]; (who[w[1]] = who[w[1]] || {})[w[0]] = 1; }));
+            const R = big.textContent.trim(), same = o.filter(w => rd[w] === R), homo = Object.keys(who[R] || {}).length > 1;
+            const sens = q.querySelector('.r2w-sens');
+            return { ask: q.querySelector('.q-ask').textContent, R, o, same, homo, sens: sens ? sens.textContent : '', hasKana: /^[ぁ-ゟ゠-ヿー]+$/.test(R) }; }""")
+        if not r: break
+        rw.append(r)
+        pg.evaluate("(() => { const R = %s; const KD = JSON.parse(document.getElementById('kanji-data').textContent), rd = {}; KD.forEach(x => x.kw.forEach(w => rd[w[0]] = w[1])); [...document.querySelectorAll('.quiz:not([hidden]) .qopt')].find(b => rd[b.textContent.trim()] === R).click(); })()" % json.dumps(r['R'])); pg.wait_for_timeout(50)
+        rw[-1]['good'] = pg.evaluate("document.querySelectorAll('.quiz:not([hidden]) .qopt.good').length") == 1 and pg.evaluate("!!document.querySelector('.quiz:not([hidden]) .q-fb.good .fbw')")
+        pg.evaluate("(document.querySelector('.quiz:not([hidden]) #q-next') || {click(){}}).click()"); pg.wait_for_timeout(50)
+    check(len(rw) >= 20 and all(r['ask'] == 'Quel est ce mot ?' and r['hasKana'] and len(r['o']) == 4 and all(re.search('[\u4e00-\u9fff]', w) for w in r['o']) for r in rw), 'lecture → mot : lecture en kana + 4 mots en kanji %s' % (rw[:1],))
+    check(all(len(r['same']) == 1 for r in rw), 'lecture → mot : une seule bonne réponse (aucun homophone parmi les propositions) %s' % [r for r in rw if len(r['same']) != 1][:2])
+    check(all(r['good'] for r in rw), 'lecture → mot : la bonne réponse est validée et la correction montre le mot')
+    check(all(bool(r['sens']) == r['homo'] for r in rw) and any(r['homo'] for r in rw), 'lecture → mot : sens affiché seulement quand la lecture est ambiguë (%d questions ambiguës)' % sum(r['homo'] for r in rw))
     pg.evaluate("document.querySelector('.quiz:not([hidden]) .x').click()"); pg.wait_for_timeout(200)
 
     print('Quiz kanji : ampoule des lectures')
