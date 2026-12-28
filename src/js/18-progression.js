@@ -120,6 +120,8 @@
     h += '<h3 class="pg-t">Séries</h3><div class="rc-grid">' +
       '<div><b>🔥 ' + bestStrk + '</b><small>jour' + (bestStrk > 1 ? 's' : '') + ' de suite (record)</small></div>' +
       '<div><b>✔ ' + (R.bestRun || 0) + '</b><small>bonnes réponses d’affilée</small></div></div>';
+    var YKD = J('yokai-data') || [], ykN = YKD.filter(function (y) { return ST.yk && ST.yk.c && ST.yk.c[y.id]; }).length;
+    if (YKD.length) h += '<h3 class="pg-t">Yokai</h3><div class="rc-grid"><div><b>' + ykN + ' / ' + YKD.length + '</b><small>yokai attrapés dans le bestiaire</small></div></div>';
     h += '<h3 class="pg-t">Journées</h3><div class="rc-grid">' +
       '<div>' + (bd.p ? '<b>' + fs(bd.p) + ' %</b><small>meilleure réussite · ' + bd.n + ' réponses · ' + fd(bd.d) + '</small>' : '<b>—</b><small>meilleure réussite : joue au moins 10 questions dans la journée</small>') + '</div>' +
       '<div>' + (big.n ? '<b>' + big.n + '</b><small>plus de réponses en un jour · ' + fd(big.d) + '</small>' : '<b>—</b><small>plus de réponses en un jour</small>') + '</div>' +

@@ -20,7 +20,7 @@
       }
     });
     var hint = mainEl.querySelector('.hint'); mainEl.insertBefore(home, (hint ? hint.nextSibling : mainEl.querySelector('details.sec')));
-    initQuiz(mainEl); initVocab(mainEl); initGrammar(mainEl, 'c'); initGrammar(mainEl, 'p'); initCounters(mainEl); initGeo(mainEl); initMix(mainEl); renderHome(); syncFavButtons(); buildSettings();
+    initQuiz(mainEl); initVocab(mainEl); initGrammar(mainEl, 'c'); initGrammar(mainEl, 'p'); initCounters(mainEl); initGeo(mainEl); initYokai(mainEl); initMix(mainEl); renderHome(); syncFavButtons(); buildSettings();
     document.body.appendChild(deck);
     applyPrefs();
     // ouverture depuis l'adresse (#s2-3)

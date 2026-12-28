@@ -140,7 +140,7 @@ with sync_playwright() as p:
     pg.click('#tabbar [data-tab=quiz]'); pg.wait_for_timeout(200)
     names = pg.evaluate("[...document.querySelectorAll('.quizlist .quizcard')].map(e=>e.querySelector('.qc-t').firstChild.textContent)")
     for k, name in enumerate(names):
-        if 'général' in name: continue
+        if 'général' in name or name == 'Yokai': continue
         pg.evaluate("document.querySelectorAll('.quizlist .quizcard')[%d].click()" % k); pg.wait_for_timeout(250)
         Q = '.quiz:not([hidden])'
         pg.evaluate("document.querySelector('%s .q-body').scrollTop = 400" % Q)
@@ -320,7 +320,7 @@ with sync_playwright() as p:
     pg.click('#tb-rec'); pg.wait_for_timeout(300)
     check('records' in title().lower(), 'page « Records » ouverte')
     check(pg.evaluate("document.querySelectorAll('.rc-row').length") == 6 and pg.evaluate("document.querySelectorAll('.rc-row svg.rc-cup').length") == 6, '6 types de quiz, chacun avec sa coupe')
-    check(pg.evaluate("document.querySelectorAll('.rc-spd > div').length") == 4 and pg.evaluate("document.querySelectorAll('.rc-grid > div').length") == 6, 'séries, meilleure journée, 4 tranches de rapidité')
+    check(pg.evaluate("document.querySelectorAll('.rc-spd > div').length") == 4 and pg.evaluate("document.querySelectorAll('.rc-grid > div').length") == 7, 'séries, meilleure journée, 4 tranches de rapidité')
     shown = pg.evaluate("+document.querySelector('.rc-hero b').textContent.replace(/\\s| /g, '')")
     check(shown == rc0[1], 'total affiché = total enregistré (%s)' % shown)
     st0 = pg.evaluate("localStorage.getItem('jp-state')")
@@ -645,6 +645,71 @@ with sync_playwright() as p:
           'kana : 5 tableaux (hiragana/katakana : base, dakuten, yōon) sans en-tête ni colonne de gauche, sans défilement horizontal')
     _vd = __import__('json').loads(re.search(r'id="vocab-data"[^>]*>(.*?)</script>', _hh, re.S).group(1))
     check(not [v for v in _vd if v['jp'].endswith('…') and re.fullmatch(r'[\d\s,–\-…]+', v['fr'])] and any(v['jp'] == '十五日' for v in _vd), 'vocabulaire : lignes-raccourcis (« 11–13, 16–19… ») absentes du quiz, jours réels conservés')
+    print('Yokai')
+    YD = json.loads(re.search(r'id="yokai-data"[^>]*>(.*?)</script>', _hh, re.S).group(1))
+    check(len(YD) == 20 and len({y['id'] for y in YD}) == 20 and len({y['jp'] for y in YD}) == 20, 'yokai : 20 créatures distinctes')
+    check(all(re.fullmatch(r'[ぁ-ゟ゠-ヿー]+', y['ka']) and y['ro'] and y['fr'] and y['where'] and len(y['story']) >= 100 and y['svg'].startswith('<g') and '<script' not in y['svg'] for y in YD), 'yokai : lecture en kana, rōmaji, nom français, habitat, histoire et dessin SVG pour chacun')
+    def yk_state(fn):
+        pg.evaluate("(%s)()" % fn); pg.reload(); pg.wait_for_timeout(900)
+    def yk_open():
+        pg.evaluate("[...document.querySelectorAll('button.quizcard')].find(b => /yokai/i.test(b.innerText)).click()"); pg.wait_for_timeout(300)
+    def yk_close():
+        pg.evaluate("document.querySelector('.quiz:not([hidden]) .x').click()"); pg.wait_for_timeout(200)
+    def yk_answer(good):
+        r = pg.evaluate("""(good) => { const q = document.querySelector('.quiz[style*="95"]:not([hidden])'); const big = q.querySelector('.q-big').textContent.trim();
+            const strip = t => t.replace(/\\s*[（(][^）)]*[぀-ヿ㐀-鿿][^）)]*[）)]/g, '').replace(/\\s+/g, ' ').trim();
+            const VD = JSON.parse(document.getElementById('vocab-data').textContent), frs = VD.filter(x => x.jp === big).map(x => strip(x.fr));
+            const opts = [...q.querySelectorAll('.qopt')], ok = opts.filter(b => frs.indexOf(b.textContent.trim()) >= 0), ko = opts.filter(b => frs.indexOf(b.textContent.trim()) < 0);
+            (good ? ok[0] : ko[0]).click(); return { big, n: ok.length }; }""", good)
+        pg.wait_for_timeout(200)
+        pg.evaluate("document.querySelector('#v-next').click()"); pg.wait_for_timeout(300)
+        return r
+    yk_state("() => { var s = JSON.parse(localStorage['jp-state']); delete s.yk; var VD = JSON.parse(document.getElementById('vocab-data').textContent), w = VD.filter(x => x.jp === '枝豆')[0]; s.vq = {}; s.vq[w.i] = { n: 3, st: 0, w: true, x: 2 }; localStorage['jp-state'] = JSON.stringify(s); }")
+    check(pg.evaluate("[...document.querySelectorAll('button.quizcard')].some(b => /yokai/i.test(b.innerText) && /0 \\/ 20/.test(b.innerText))"), 'yokai : carte sur l’accueil du quiz (0 / 20 attrapés)')
+    yk_open()
+    d0 = pg.evaluate("({ sil: !!document.querySelector('.quiz:not([hidden]) .yk-art.sil'), name: document.querySelector('.quiz:not([hidden]) .yk-jp').textContent, dots: document.querySelectorAll('.quiz:not([hidden]) .yk-tries span').length, go: !!document.querySelector('#yk-go') })")
+    check(d0['sil'] and d0['name'] == '？？？' and d0['dots'] == 3 and d0['go'], 'yokai : silhouette, nom masqué, 3 essais, bouton pour tenter %s' % d0)
+    pg.evaluate("document.getElementById('yk-go').click()"); pg.wait_for_timeout(300)
+    q1 = pg.evaluate("({ big: document.querySelector('.quiz[style*=\"95\"]:not([hidden]) .q-big').textContent.trim(), prog: document.querySelector('.quiz[style*=\"95\"]:not([hidden]) .prog').textContent })")
+    check(q1['big'] == '枝豆' and q1['prog'] == 'Essai 1 / 3', 'yokai : le mot tiré est celui qu’on rate en ce moment (%s)' % q1)
+    n0 = pg.evaluate("JSON.parse(localStorage['jp-state']).vq[Object.keys(JSON.parse(localStorage['jp-state']).vq).filter(k => JSON.parse(localStorage['jp-state']).vq[k].x === 2)[0]].n")
+    r1 = yk_answer(False)
+    st1 = pg.evaluate("JSON.parse(localStorage['jp-state']).yk.day")
+    check(st1['left'] == 2 and st1['st'] == 'open' and pg.evaluate("!!document.querySelector('.yk-msg.bad') && document.querySelectorAll('.quiz:not([hidden]) .yk-tries .lost').length") == 1, 'yokai : mauvaise réponse = un essai de moins, la créature reste là %s' % st1)
+    check(pg.evaluate("JSON.parse(localStorage['jp-state']).vq[JSON.parse(document.getElementById('vocab-data').textContent).filter(x => x.jp === '枝豆')[0].i].n") == n0 + 1, 'yokai : la réponse compte dans les statistiques du quiz de vocabulaire')
+    pg.evaluate("document.getElementById('yk-go').click()"); pg.wait_for_timeout(300)
+    r2 = yk_answer(True)
+    st2 = pg.evaluate("JSON.parse(localStorage['jp-state']).yk")
+    d2 = pg.evaluate("({ col: !!document.querySelector('.quiz:not([hidden]) .yk-art.col'), name: document.querySelector('.quiz:not([hidden]) .yk-jp').textContent, story: document.querySelector('.quiz:not([hidden]) .yk-story').textContent.length, go: !!document.querySelector('#yk-go') })")
+    check(st2['day']['st'] == 'caught' and len(st2['c']) == 1 and d2['col'] and d2['name'] != '？？？' and d2['story'] > 80 and not d2['go'], 'yokai : bonne réponse = créature attrapée, dessin en couleur, nom et histoire révélés %s' % d2)
+    yk_close(); pg.reload(); pg.wait_for_timeout(900); yk_open()
+    check(pg.evaluate("!document.getElementById('yk-go') && !!document.querySelector('.quiz:not([hidden]) .yk-art.col')") and pg.evaluate("JSON.parse(localStorage['jp-state']).yk.c") == st2['c'], 'yokai : l’état est conservé après rechargement (pas de nouvel essai le même jour)')
+    pg.evaluate("document.getElementById('yk-best').click()"); pg.wait_for_timeout(200)
+    bt = pg.evaluate("({ tiles: document.querySelectorAll('.quiz:not([hidden]) .yk-tile').length, got: document.querySelectorAll('.quiz:not([hidden]) .yk-tile.got').length, dis: document.querySelectorAll('.quiz:not([hidden]) .yk-tile:disabled').length })")
+    check(bt == {'tiles': 20, 'got': 1, 'dis': 19}, 'yokai : bestiaire de 20 cases, 1 révélée %s' % bt)
+    pg.evaluate("document.querySelector('.quiz:not([hidden]) .yk-tile.got').click()"); pg.wait_for_timeout(200)
+    check(pg.evaluate("!!document.querySelector('.quiz:not([hidden]) .yk-when') && document.querySelector('.quiz:not([hidden]) .yk-story').textContent.length > 80"), 'yokai : fiche d’une créature attrapée (histoire et date)')
+    yk_close(); yk_close(); yk_close()
+    # lendemain : nouvelle créature, jamais celle déjà attrapée ; 3 mauvaises réponses = elle s’enfuit
+    yk_state("() => { var s = JSON.parse(localStorage['jp-state']); s.yk.day.d = '2020-01-01'; localStorage['jp-state'] = JSON.stringify(s); }")
+    caught = st2['c']; yk_open()
+    nid = pg.evaluate("JSON.parse(localStorage['jp-state']).yk.day.id")
+    check(nid not in caught and pg.evaluate("JSON.parse(localStorage['jp-state']).yk.day.left") == 3 and pg.evaluate("!!document.getElementById('yk-go')"), 'yokai : le lendemain, une nouvelle créature (jamais une déjà attrapée) avec 3 essais')
+    for i in range(3):
+        pg.evaluate("document.getElementById('yk-go').click()"); pg.wait_for_timeout(300); yk_answer(False)
+    st3 = pg.evaluate("JSON.parse(localStorage['jp-state']).yk")
+    check(st3['day']['st'] == 'fled' and len(st3['c']) == 1 and pg.evaluate("!document.getElementById('yk-go') && /disparu/.test(document.querySelector('.quiz:not([hidden]) .yk-story').textContent)"), 'yokai : 3 ratés = la créature s’enfuit, pas ajoutée au bestiaire %s' % st3['day'])
+    yk_close()
+    yk_state("() => { var s = JSON.parse(localStorage['jp-state']); s.yk.day.d = '2020-01-02'; localStorage['jp-state'] = JSON.stringify(s); }")
+    yk_open(); nid2 = pg.evaluate("JSON.parse(localStorage['jp-state']).yk.day.id")
+    check(nid2 not in caught, 'yokai : une créature enfuie peut revenir un autre jour, jamais une déjà attrapée')
+    pg.evaluate("document.getElementById('yk-go').click()"); pg.wait_for_timeout(300)
+    pg.evaluate("document.querySelector('.quiz[style*=\"95\"]:not([hidden]) .x').click()"); pg.wait_for_timeout(300)
+    check(pg.evaluate("JSON.parse(localStorage['jp-state']).yk.day.left") == 3 and pg.evaluate("!!document.getElementById('yk-go')"), 'yokai : quitter une question sans répondre ne consomme pas l’essai')
+    yk_close()
+    pg.click('#tb-rec'); pg.wait_for_timeout(300)
+    check(pg.evaluate("[...document.querySelectorAll('.rc-grid b')].some(b => b.textContent.trim() === '1 / 20')"), 'records : le bestiaire Yokai figure dans les records (1 / 20)')
+
     check(not errs, 'aucune erreur JavaScript %s' % errs[:2])
     b.close()
 print('\n%s' % ('TOUT PASSE' if not fails else '%d ÉCHEC(S)' % len(fails)))
